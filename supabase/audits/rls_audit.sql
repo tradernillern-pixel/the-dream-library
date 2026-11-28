@@ -72,3 +72,32 @@ ORDER BY id;
 -- Review each policy's roles, command, USING, and WITH CHECK expressions.
 -- Do not blindly enable/force RLS or replace policies before reviewing
 -- the real query results and the app's required access patterns.
+
+-- 4) APP-SPECIFIC STORAGE POLICY REVIEW GUIDE (comments only; no policy changes).
+-- These expectations are derived from the current index.html implementation.
+--
+-- profile-images:
+--   * The app stores avatar URLs using getPublicUrl(), so this bucket must be
+--     public if avatars are intended to display on public dreamer profiles.
+--   * Object paths are: <auth.uid()>/<timestamp>.<extension>.
+--   * INSERT (and any UPDATE/DELETE policy) should restrict the first folder
+--     segment to auth.uid(). Do not allow arbitrary users to upload into
+--     another user's folder.
+--   * A public bucket makes object retrieval public by design. Do not store
+--     sensitive/private images in this bucket.
+--
+-- chat-images:
+--   * The app creates signed URLs for 3600 seconds (1 hour), so this bucket
+--     should remain private.
+--   * Object paths are: <conversation_id>/<user_id>/<timestamp>.<extension>.
+--   * SELECT should require the current authenticated user to be a member of
+--     the conversation identified by the first folder segment.
+--   * INSERT should require that same conversation membership AND that the
+--     second folder segment equals auth.uid()::text.
+--   * Avoid broad anon/public SELECT policies on chat-images.
+--   * A signed URL can remain usable until it expires, even if membership is
+--     revoked after the URL was issued. Reduce the 3600-second TTL if quicker
+--     revocation is a product requirement.
+--
+-- These are review requirements, not ready-to-run CREATE POLICY statements.
+-- Confirm the live schema and existing policies before changing anything.
