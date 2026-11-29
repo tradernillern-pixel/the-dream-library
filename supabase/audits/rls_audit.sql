@@ -101,3 +101,41 @@ ORDER BY id;
 --
 -- These are review requirements, not ready-to-run CREATE POLICY statements.
 -- Confirm the live schema and existing policies before changing anything.
+
+-- 5) Inspect the website's RPC functions and every SECURITY DEFINER function.
+-- SECURITY DEFINER is not automatically unsafe, but its body, EXECUTE grants,
+-- and fixed search_path must be reviewed carefully.
+-- This includes the RPC names currently called by index.html.
+SELECT
+    n.nspname AS schema_name,
+    p.proname AS function_name,
+    pg_get_function_identity_arguments(p.oid) AS arguments,
+    pg_get_function_result(p.oid) AS return_type,
+    p.prosecdef AS security_definer,
+    p.proconfig AS function_settings,
+    has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_execute,
+    has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_can_execute,
+    pg_get_functiondef(p.oid) AS definition
+FROM pg_proc AS p
+JOIN pg_namespace AS n
+    ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.prokind = 'f'
+  AND (
+      p.prosecdef
+      OR p.proname = ANY (ARRAY[
+          'can_message_user',
+          'create_direct_conversation',
+          'can_comment_on_dream',
+          'get_my_dream_statistics',
+          'is_platform_admin'
+      ])
+  )
+ORDER BY p.proname, pg_get_function_identity_arguments(p.oid);
+
+-- Review every SECURITY DEFINER function for:
+--   * An explicit, safe search_path in function_settings.
+--   * Authentication and ownership/membership checks in the definition.
+--   * Least-privilege EXECUTE grants (especially for anon).
+--   * No unsafe dynamic SQL or caller-controlled object names.
+-- Do not change grants or function bodies until the live definitions are reviewed.
