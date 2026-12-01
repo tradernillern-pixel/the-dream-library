@@ -139,3 +139,65 @@ ORDER BY p.proname, pg_get_function_identity_arguments(p.oid);
 --   * Least-privilege EXECUTE grants (especially for anon).
 --   * No unsafe dynamic SQL or caller-controlled object names.
 -- Do not change grants or function bodies until the live definitions are reviewed.
+
+-- 6) Inspect effective table privileges for anon and authenticated.
+-- This includes tables, partitioned tables, views, materialized views,
+-- foreign tables, and Supabase Storage objects.
+-- RLS does not replace SQL GRANTs; both layers must be reviewed.
+WITH audited_relations AS (
+    SELECT
+        n.nspname AS schema_name,
+        c.relname AS relation_name,
+        c.relkind,
+        c.oid AS relation_oid,
+        c.relowner
+    FROM pg_class AS c
+    JOIN pg_namespace AS n
+        ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+
+    UNION ALL
+
+    SELECT
+        n.nspname AS schema_name,
+        c.relname AS relation_name,
+        c.relkind,
+        c.oid AS relation_oid,
+        c.relowner
+    FROM pg_class AS c
+    JOIN pg_namespace AS n
+        ON n.oid = c.relnamespace
+    WHERE n.nspname = 'storage'
+      AND c.relname = 'objects'
+      AND c.relkind IN ('r', 'p')
+)
+SELECT
+    schema_name,
+    relation_name,
+    CASE relkind
+        WHEN 'r' THEN 'table'
+        WHEN 'p' THEN 'partitioned table'
+        WHEN 'v' THEN 'view'
+        WHEN 'm' THEN 'materialized view'
+        WHEN 'f' THEN 'foreign table'
+        ELSE relkind::text
+    END AS relation_type,
+    pg_get_userbyid(relowner) AS relation_owner,
+    has_schema_privilege('anon', schema_name, 'USAGE') AS anon_schema_usage,
+    has_table_privilege('anon', relation_oid, 'SELECT') AS anon_select,
+    has_table_privilege('anon', relation_oid, 'INSERT') AS anon_insert,
+    has_table_privilege('anon', relation_oid, 'UPDATE') AS anon_update,
+    has_table_privilege('anon', relation_oid, 'DELETE') AS anon_delete,
+    has_table_privilege('authenticated', relation_oid, 'SELECT') AS authenticated_select,
+    has_table_privilege('authenticated', relation_oid, 'INSERT') AS authenticated_insert,
+    has_table_privilege('authenticated', relation_oid, 'UPDATE') AS authenticated_update,
+    has_table_privilege('authenticated', relation_oid, 'DELETE') AS authenticated_delete,
+    has_table_privilege('authenticated', relation_oid, 'TRUNCATE') AS authenticated_truncate
+FROM audited_relations
+ORDER BY schema_name, relation_name;
+
+-- Review unexpected grants alongside RLS policies. A TRUE privilege is not
+-- automatically a vulnerability: the table's policies, view security mode,
+-- data sensitivity, and intended public access determine whether it is safe.
+-- Do not revoke grants until the app's required access patterns are confirmed.
