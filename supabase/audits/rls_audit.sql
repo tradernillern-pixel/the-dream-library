@@ -186,6 +186,7 @@ SELECT
         ELSE relkind::text
     END AS relation_type,
     pg_get_userbyid(relowner) AS relation_owner,
+    relation_options,
     has_schema_privilege('anon', schema_name, 'USAGE') AS anon_schema_usage,
     has_table_privilege('anon', relation_oid, 'SELECT') AS anon_select,
     has_table_privilege('anon', relation_oid, 'INSERT') AS anon_insert,
