@@ -150,7 +150,8 @@ WITH audited_relations AS (
         c.relname AS relation_name,
         c.relkind,
         c.oid AS relation_oid,
-        c.relowner
+        c.relowner,
+        c.reloptions AS relation_options
     FROM pg_class AS c
     JOIN pg_namespace AS n
         ON n.oid = c.relnamespace
@@ -164,7 +165,8 @@ WITH audited_relations AS (
         c.relname AS relation_name,
         c.relkind,
         c.oid AS relation_oid,
-        c.relowner
+        c.relowner,
+        c.reloptions AS relation_options
     FROM pg_class AS c
     JOIN pg_namespace AS n
         ON n.oid = c.relnamespace
