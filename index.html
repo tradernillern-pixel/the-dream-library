@@ -3371,6 +3371,13 @@ return;
 notificationLoadRequest += 1;
 notificationBadgeRequest += 1;
 notificationFilter = "all";
+adminCheckRequest += 1;
+isPlatformAdmin = false;
+
+const adminNavigation = document.getElementById("adminNavigation");
+if (adminNavigation) adminNavigation.style.display = "none";
+const adminReportsList = document.getElementById("adminReportsList");
+if (adminReportsList) adminReportsList.textContent = "";
 
 const notificationList = document.getElementById("notificationsList");
 const notificationSummary = document.getElementById("notificationSummary");
@@ -6011,6 +6018,7 @@ async function loadSettingsOverview(){
 
 // Community safety, privacy and admin controls
 let isPlatformAdmin=false;
+let adminCheckRequest=0;
 async function reportContent(type,id,owner){
  const u=await supabaseClient.auth.getUser();if(!u.data.user){showPage("auth");return;}
  const reason=prompt("Why are you reporting this content?");if(!reason)return;
@@ -6053,8 +6061,22 @@ async function savePrivacySettings(){
   if(!x.error){if(document.getElementById("privacyShowOnline").checked)startPresence();else stopPresence();}
 }
 async function checkPlatformAdmin(){
- const x=await supabaseClient.rpc("is_platform_admin");isPlatformAdmin=!x.error&&x.data===true;
- const n=document.getElementById("adminNavigation");if(n)n.style.display=isPlatformAdmin?"block":"none";
+ const requestId=++adminCheckRequest;
+ isPlatformAdmin=false;
+ const navigation=document.getElementById("adminNavigation");
+ if(navigation)navigation.style.display="none";
+
+ const {data:userData,error:userError}=await supabaseClient.auth.getUser();
+ if(requestId!==adminCheckRequest||userError||!userData?.user)return;
+
+ const checkedUserId=userData.user.id;
+ const result=await supabaseClient.rpc("is_platform_admin");
+ const {data:latestUserData,error:latestUserError}=await supabaseClient.auth.getUser();
+
+ if(requestId!==adminCheckRequest||latestUserError||latestUserData?.user?.id!==checkedUserId)return;
+
+ isPlatformAdmin=!result.error&&result.data===true;
+ if(navigation)navigation.style.display=isPlatformAdmin?"block":"none";
 }
 async function loadAdminReports(status){
  if(!isPlatformAdmin)return;const box=document.getElementById("adminReportsList");if(!box)return;
