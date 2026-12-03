@@ -3372,6 +3372,7 @@ notificationLoadRequest += 1;
 notificationBadgeRequest += 1;
 notificationFilter = "all";
 adminCheckRequest += 1;
+adminReportsRequest += 1;
 isPlatformAdmin = false;
 
 const adminNavigation = document.getElementById("adminNavigation");
@@ -6019,6 +6020,7 @@ async function loadSettingsOverview(){
 // Community safety, privacy and admin controls
 let isPlatformAdmin=false;
 let adminCheckRequest=0;
+let adminReportsRequest=0;
 async function reportContent(type,id,owner){
  const u=await supabaseClient.auth.getUser();if(!u.data.user){showPage("auth");return;}
  const reason=prompt("Why are you reporting this content?");if(!reason)return;
@@ -6062,6 +6064,9 @@ async function savePrivacySettings(){
 }
 async function checkPlatformAdmin(){
  const requestId=++adminCheckRequest;
+ adminReportsRequest++;
+ const reportsBox=document.getElementById("adminReportsList");
+ if(reportsBox)reportsBox.textContent="";
  isPlatformAdmin=false;
  const navigation=document.getElementById("adminNavigation");
  if(navigation)navigation.style.display="none";
@@ -6079,11 +6084,24 @@ async function checkPlatformAdmin(){
  if(navigation)navigation.style.display=isPlatformAdmin?"block":"none";
 }
 async function loadAdminReports(status){
- if(!isPlatformAdmin)return;const box=document.getElementById("adminReportsList");if(!box)return;
+ if(!isPlatformAdmin)return;
+ const box=document.getElementById("adminReportsList");
+ if(!box)return;
+
+ const requestId=++adminReportsRequest;
+ const {data:userData,error:userError}=await supabaseClient.auth.getUser();
+ if(requestId!==adminReportsRequest||userError||!userData?.user||!isPlatformAdmin)return;
+ const checkedUserId=userData.user.id;
+
  let q=supabaseClient.from("content_reports").select("*").order("created_at",{ascending:false}).limit(100);
- if(status==="pending")q=q.eq("status","pending");const x=await q;
+ if(status==="pending")q=q.eq("status","pending");
+ const x=await q;
+
+ const {data:latestUserData,error:latestUserError}=await supabaseClient.auth.getUser();
+ if(requestId!==adminReportsRequest||latestUserError||latestUserData?.user?.id!==checkedUserId||!isPlatformAdmin)return;
+
  if(x.error){box.textContent=x.error.message;return;}
- box.innerHTML=(x.data||[]).map(r=>"<article class='dream-item'><b>"+escapeHTML(r.target_type)+" report</b><p>"+escapeHTML(r.reason)+"</p><p>"+escapeHTML(r.details||"")+"</p><p>"+escapeHTML(r.status)+"</p><button onclick=\"updateReportStatus('"+r.id+"','resolved')\">Resolve</button><button onclick=\"updateReportStatus('"+r.id+"','dismissed')\">Dismiss</button></article>").join("")||"No reports.";
+ box.innerHTML=(x.data||[]).map(r=>"<article class='dream-item'><b>"+escapeHTML(r.target_type)+" report</b><p>"+escapeHTML(r.reason)+"</p><p>"+escapeHTML(r.details||"")+"</p><p>"+escapeHTML(r.status)+"</p><button onclick=\\\"updateReportStatus('"+r.id+"','resolved')\\\">Resolve</button><button onclick=\\\"updateReportStatus('"+r.id+"','dismissed')\\\">Dismiss</button></article>").join("")||"No reports.";
 }
 async function updateReportStatus(id,status){
  if(!isPlatformAdmin)return;const x=await supabaseClient.from("content_reports").update({status:status}).eq("id",id);
