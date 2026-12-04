@@ -6104,7 +6104,16 @@ async function loadAdminReports(status){
  box.innerHTML=(x.data||[]).map(r=>"<article class='dream-item'><b>"+escapeHTML(r.target_type)+" report</b><p>"+escapeHTML(r.reason)+"</p><p>"+escapeHTML(r.details||"")+"</p><p>"+escapeHTML(r.status)+"</p><button onclick=\\\"updateReportStatus('"+r.id+"','resolved')\\\">Resolve</button><button onclick=\\\"updateReportStatus('"+r.id+"','dismissed')\\\">Dismiss</button></article>").join("")||"No reports.";
 }
 async function updateReportStatus(id,status){
- if(!isPlatformAdmin)return;const x=await supabaseClient.from("content_reports").update({status:status}).eq("id",id);
+ const allowedStatuses=["resolved","dismissed"];
+ if(!isPlatformAdmin||!allowedStatuses.includes(status))return;
+ const {data:userData,error:userError}=await supabaseClient.auth.getUser();
+ if(userError||!userData?.user||!isPlatformAdmin)return;
+ const checkedUserId=userData.user.id;
+ const {data:latestUserData,error:latestUserError}=await supabaseClient.auth.getUser();
+ if(latestUserError||latestUserData?.user?.id!==checkedUserId||!isPlatformAdmin)return;
+ const x=await supabaseClient.from("content_reports").update({status:status}).eq("id",id);
+ const {data:afterUserData,error:afterUserError}=await supabaseClient.auth.getUser();
+ if(afterUserError||afterUserData?.user?.id!==checkedUserId||!isPlatformAdmin)return;
  if(x.error)alert(x.error.message);else loadAdminReports("pending");
 }
 function toggleDarkMode(){
